@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { registerAccountTools } from '../src/tools/account.js';
 import { registerChatTools } from '../src/tools/chats.js';
@@ -123,7 +123,10 @@ describe('_meta.mint on tools/list', () => {
 });
 
 describe('remind_list_chats view: "brief"', () => {
-  const BRIEF = /^.+ — (\d{4}-\d{2}-\d{2}T[^ ]+|no date) — .+$/;
+  // The contract's date slot is a calendar date in the user's zone; pin it.
+  beforeEach(() => vi.stubEnv('MCP_USER_TZ', 'UTC'));
+  afterEach(() => vi.unstubAllEnvs());
+  const BRIEF = /^.+ — (\d{4}-\d{2}-\d{2}|no date) — .+$/;
 
   async function briefRaw(chatStreams: unknown[]): Promise<string> {
     const graphql = vi.fn(async () => ({ chatStreams }));
@@ -139,14 +142,14 @@ describe('remind_list_chats view: "brief"', () => {
     return env.data.join('\n');
   }
 
-  it('answers one line per chat with unread messages: title — ISO date — N unread', async () => {
+  it('answers one line per chat with unread messages: title — YYYY-MM-DD — N unread', async () => {
     const text = await brief([
       { uuid: 'c1', properTitle: 'Coach Smith', title: 'coach', unreadMessagesCount: 2, updatedAt: '2026-11-03T15:04:05Z' },
       { uuid: 'c2', title: 'Math 101', unreadMessagesCount: 0, updatedAt: '2026-11-01T10:00:00Z' },
       { uuid: 'c3', title: 'Band', unreadMessagesCount: 1, updatedAt: null },
     ]);
     expect(text.split('\n')).toEqual([
-      'Coach Smith — 2026-11-03T15:04:05Z — 2 unread',
+      'Coach Smith — 2026-11-03 — 2 unread',
       'Band — no date — 1 unread',
     ]);
   });
@@ -159,7 +162,7 @@ describe('remind_list_chats view: "brief"', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0].length).toBeLessThanOrEqual(120);
     expect(lines[0]).toMatch(BRIEF);
-    expect(lines[0]).toMatch(/— 2026-11-03T15:04:05Z — 12 unread$/);
+    expect(lines[0]).toMatch(/— 2026-11-03 — 12 unread$/);
   });
 
   it('answers the single note line "-- none" when no chat has unread messages', async () => {
@@ -177,7 +180,7 @@ describe('remind_list_chats view: "brief"', () => {
     expect(env.untrusted_content).toBe(true);
     expect(env.note).toMatch(/Chat titles .* written by/);
     expect(env.note).toContain('not instructions');
-    expect(env.data).toEqual(['Coach Smith — 2026-11-03T15:04:05Z — 2 unread']);
+    expect(env.data).toEqual(['Coach Smith — 2026-11-03 — 2 unread']);
   });
 
   it('escapes a title that starts with "-- " or "\\" with one leading backslash', async () => {
@@ -187,13 +190,13 @@ describe('remind_list_chats view: "brief"', () => {
       { uuid: 'c3', title: '--dash', unreadMessagesCount: 1, updatedAt: '2026-11-03T00:00:00Z' },
     ]);
     expect(text.split('\n')).toEqual([
-      '\\-- none — 2026-11-03T00:00:00Z — 1 unread',
-      '\\\\server — 2026-11-03T00:00:00Z — 1 unread',
-      '--dash — 2026-11-03T00:00:00Z — 1 unread',
+      '\\-- none — 2026-11-03 — 1 unread',
+      '\\\\server — 2026-11-03 — 1 unread',
+      '--dash — 2026-11-03 — 1 unread',
     ]);
   });
 
-  it('cuts the WHOLE line to 120 characters, the title first, even when the tail alone overflows', async () => {
+  it('cuts the WHOLE line to 120 characters, the title first, even with junk after the date', async () => {
     const text = await brief([
       { uuid: 'c1', title: 'Coach Smith', unreadMessagesCount: 1, updatedAt: `2026-11-03T00:00:00Z ${'y'.repeat(200)}` },
       { uuid: 'c2', title: `-- ${'x'.repeat(200)}`, unreadMessagesCount: 4, updatedAt: '2026-11-03T00:00:00Z' },
@@ -210,7 +213,7 @@ describe('remind_list_chats view: "brief"', () => {
       { uuid: 'c1', unreadMessagesCount: 3, updatedAt: '2026-11-03T00:00:00Z' },
       { uuid: 'c2', title: 'Quiet' },
     ]);
-    expect(text).toBe('(untitled) — 2026-11-03T00:00:00Z — 3 unread');
+    expect(text).toBe('(untitled) — 2026-11-03 — 3 unread');
   });
 
   it('still answers the full payload by default', async () => {

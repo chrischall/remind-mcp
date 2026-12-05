@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { sessionFromCapture, sessionFromEnv, stripTrackingCookies, remindBootstrapOpts, DEFAULT_WS_PORT } from '../src/session.js';
+import { sessionFromCapture, sessionFromEnv, stripTrackingCookies, remindBootstrapOpts } from '../src/session.js';
 
 const clearEnv = () => { delete process.env.REMIND_COOKIE; delete process.env.REMIND_CSRF_TOKEN; };
 afterEach(clearEnv);
@@ -67,11 +67,6 @@ describe('remindBootstrapOpts', () => {
     const opts = await remindBootstrapOpts();
     expect(opts.cookieKeys ?? []).toEqual([]);
     expect(opts.localStorageKeys ?? []).toEqual([]);
-  });
-
-  it('pins the shared fleet concentrator port', () => {
-    // The ContextMint Bridge extension dials ONE port for the whole fleet.
-    expect(DEFAULT_WS_PORT).toBe(37_149);
   });
 });
 

@@ -3,9 +3,11 @@ import {
   McpToolError,
   describeTransportFailure,
   detectEdgeBlock,
+  fetchBounded,
+  isTimeoutError,
+  messageOf,
   transportCauseCode,
   truncateErrorMessage,
-  withAmbientCancellation,
 } from '@chrischall/mcp-utils';
 import {
   CookieSessionManager,
@@ -301,7 +303,7 @@ export class RemindClient {
         // so the caller's query is not sent on it; the next call probes again.
         // Re-capturing here would need the browser mid-outage and drop the cache.
         throw new McpToolError(
-          `Could not verify the cached Remind session: ${(err as Error).message}`,
+          `Could not verify the cached Remind session: ${messageOf(err)}`,
           { cause: err, hint: 'The session was kept; retry once remind.com is reachable.' },
         );
       }
@@ -331,21 +333,27 @@ export class RemindClient {
     query: string,
     variables: Record<string, unknown>,
   ): Promise<GraphQLResponse<T>> {
-    let response: Response;
+    let response: { status: number; ok: boolean; headers: Headers; body: string };
     try {
-      response = await this.fetchImpl(`${REMIND_ORIGIN}/graphql`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          accept: 'application/json',
-          cookie: session.cookie,
-          'x-csrf-token': session.csrfToken,
+      // fetchBounded keeps the timer armed through the body read (a body that
+      // stalls after the headers is bounded too) and folds in the caller's
+      // cancellation, so a cancelled tool call drops its request.
+      response = await fetchBounded(
+        `${REMIND_ORIGIN}/graphql`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            accept: 'application/json',
+            cookie: session.cookie,
+            'x-csrf-token': session.csrfToken,
+          },
+          body: JSON.stringify({ query, variables }),
         },
-        body: JSON.stringify({ query, variables }),
-        signal: withAmbientCancellation(AbortSignal.timeout(GRAPHQL_TIMEOUT_MS)),
-      });
+        { timeoutMs: GRAPHQL_TIMEOUT_MS, service: 'Remind', fetchImpl: this.fetchImpl },
+      );
     } catch (err) {
-      if ((err as { name?: string })?.name === 'TimeoutError') {
+      if (isTimeoutError(err)) {
         throw new McpToolError(
           `${REMIND_ORIGIN}/graphql did not answer within ${GRAPHQL_TIMEOUT_MS / 1000}s.`,
           { cause: err, hint: 'remind.com is slow or unreachable; retry shortly.' },
@@ -363,7 +371,7 @@ export class RemindClient {
         { cause: err, hint: 'Check network access and that remind.com egress is allowed.' },
       );
     }
-    const text = await response.text();
+    const text = response.body;
     // A CDN/WAF refusal page is not Remind's answer: the session was never
     // judged, so it must not read as "signed out" (which sends someone to
     // re-capture a session that is fine). Thrown, not returned as expired, so
