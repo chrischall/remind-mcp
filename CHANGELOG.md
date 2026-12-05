@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.2](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.1...remind-mcp-v1.3.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#136](https://github.com/chrischall/remind-mcp/issues/136)) ([b6aee94](https://github.com/chrischall/remind-mcp/commit/b6aee946335e467bac08aa737aafb9982b4d257c))
+* **deps:** Bump @chrischall/mcp-utils from 3.7.2 to 3.9.0 in the production-dependencies group ([#130](https://github.com/chrischall/remind-mcp/issues/130)) ([320606e](https://github.com/chrischall/remind-mcp/commit/320606e8515cc2e05e45bee5367cdec8be164fac))
+* **deps:** Bump the production-dependencies group with 2 updates ([#128](https://github.com/chrischall/remind-mcp/issues/128)) ([9bd4c94](https://github.com/chrischall/remind-mcp/commit/9bd4c94db7ae66610ee21029928d0b71f1087c6c))
+
 ## [1.3.1](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.0...remind-mcp-v1.3.1) (2026-11-04)
 
 
