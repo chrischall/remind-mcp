@@ -5,8 +5,6 @@ import { VERSION } from './version.js';
 export const REMIND_APEX = 'remind.com';
 export const REMIND_HOST = 'www.remind.com';
 export const REMIND_ORIGIN = `https://${REMIND_HOST}`;
-/** The whole fetchproxy fleet shares one concentrator port. */
-export const DEFAULT_WS_PORT = 37_149;
 
 /**
  * The credential Remind's web app actually presents on every GraphQL call:
@@ -129,7 +127,9 @@ export async function createRemindTransport() {
     ...(await remindBootstrapOpts()),
     serverName: 'remind-mcp',
     version: VERSION,
-    port: readPortEnv('REMIND_WS_PORT', DEFAULT_WS_PORT),
+    // No fallback: unset means `undefined`, which leaves the port to
+    // @fetchproxy/server's own `FETCHPROXY_WS_PORT ?? 37149` default.
+    port: readPortEnv('REMIND_WS_PORT'),
     // The captures below pass no per-call `timeoutMs`, so they run for the
     // EXTENSION's own 30 s default — which tied exactly with the transport's
     // 30 s deadline. The transport's timer starts first, since its frame has

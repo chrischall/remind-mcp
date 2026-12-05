@@ -38,3 +38,26 @@ describe('the capture window is declared to the transport', () => {
     expect(seen[0]!.captureWindowMs).toBe(30_000);
   });
 });
+
+describe('the bridge port', () => {
+  // Passing 37149 literally beside readPortEnv defeated @fetchproxy/server's
+  // own `FETCHPROXY_WS_PORT ?? 37149` default, so FETCHPROXY_WS_PORT was
+  // silently ignored. Unset REMIND_WS_PORT must leave the port to fetchproxy.
+  it('passes no port when REMIND_WS_PORT is unset, so fetchproxy picks its default', async () => {
+    vi.stubEnv('REMIND_WS_PORT', '');
+    seen.length = 0;
+    const { createRemindTransport } = await import('../src/session.js');
+    await createRemindTransport();
+    expect(seen[0]!.port).toBeUndefined();
+    vi.unstubAllEnvs();
+  });
+
+  it('passes REMIND_WS_PORT through when it is set', async () => {
+    vi.stubEnv('REMIND_WS_PORT', '40123');
+    seen.length = 0;
+    const { createRemindTransport } = await import('../src/session.js');
+    await createRemindTransport();
+    expect(seen[0]!.port).toBe(40123);
+    vi.unstubAllEnvs();
+  });
+});

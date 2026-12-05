@@ -232,6 +232,20 @@ describe('RemindClient.graphql', () => {
     await expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/did not answer within 30s/);
   });
 
+  it('bounds the body read too: a body that stalls after the headers times out', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn(async () => new Response(new ReadableStream({ start() { /* never enqueues */ } }), { status: 200 }));
+      const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+      const call = expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/did not answer within 30s/);
+      // Two bounded posts stall in turn: the capture's `me` binding probe, then the query.
+      await vi.advanceTimersByTimeAsync(65_000);
+      await call;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports a non-2xx with no GraphQL error body as an HTTP failure', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ data: null }, 502));
     const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });

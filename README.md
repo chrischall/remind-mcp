@@ -33,14 +33,13 @@ extension and a signed-in tab), or supply them yourself:
 |---|---|---|
 | `REMIND_COOKIE` | no | Captured `Cookie` request header. Skips the bridge when set with the next one; once Remind rejects the pair as expired, the server falls back to the bridge (or, without one, tells you to refresh both). |
 | `REMIND_CSRF_TOKEN` | no | Captured `x-csrf-token` value. |
-| `REMIND_WS_PORT` | no | fetchproxy bridge concentrator port (default `37149`). |
+| `REMIND_WS_PORT` | no | fetchproxy bridge concentrator port. Unset, the bridge uses `FETCHPROXY_WS_PORT`, else `37149`. |
 | `REMIND_SESSION_FILE` | no | Where the captured session is cached. Defaults to `$MCP_DATA_DIR`/`$HOME` under `.remind-mcp`. |
 
-Install ContextMint Bridge from its
-[releases page](https://github.com/nullnet-app/contextmint-bridge/releases): in Chrome, unzip the
+Install ContextMint Bridge from the Chrome Web Store or, for Safari, the App Store. The fallback is
+its [releases page](https://github.com/nullnet-app/contextmint-bridge/releases): in Chrome, unzip the
 Chrome build and load it unpacked (`chrome://extensions` → Developer mode → **Load unpacked**).
-Safari isn't available yet (it will ship inside the ContextMint app, which has no public download),
-so use Chrome for now.
+The first connection shows an 8-digit pair code (`XXXX-XXXX`) to approve in the extension popup.
 
 ContextMint Bridge is the fetchproxy browser extension under its new name, from the same
 maintainer — fetchproxy's own [README](https://github.com/chrischall/fetchproxy#extension) points
