@@ -8,7 +8,10 @@ import { McpToolError, UNTRUSTED_CONTENT_NOTE, UNTRUSTED_DESCRIPTION_SUFFIX } fr
 import { RemindClient } from '../src/client.js';
 import { CHAT_STREAMS, CLASSES, ME_PROBE } from '../src/queries.js';
 
-const stubClient = (graphql: ReturnType<typeof vi.fn>) => ({ graphql }) as unknown as RemindClient;
+/** What a stubbed RemindClient.graphql is called with. */
+type Gql = (query: string, variables?: Record<string, unknown>) => unknown;
+
+const stubClient = (graphql: Gql) => ({ graphql }) as unknown as RemindClient;
 
 /** What the write tools read before their gate (account, recipient); mutable per test. */
 const DEFAULT_CHAT = { uuid: 'c1', title: 'Coach', properTitle: 'Coach Smith', membershipsCount: 2 };
@@ -29,7 +32,7 @@ const resetReads = () => {
  * other document to `graphql`, so assertions on `graphql` see only the write
  * (and its verifying re-read), exactly as before the account read existed.
  */
-const writeClient = (graphql: ReturnType<typeof vi.fn>) =>
+const writeClient = (graphql: Gql) =>
   stubClient(
     vi.fn(async (query: string, variables?: Record<string, unknown>) =>
       query === ME_PROBE
@@ -54,14 +57,14 @@ describe('read tools', () => {
     const graphql = vi.fn(async () => ({ navigationList: { items: [], cursor: null } }));
     const h = await createTestHarness((s) => registerClassTools(s, stubClient(graphql)));
     await h.callTool('remind_list_entities', {});
-    expect(graphql.mock.calls[0][1]).toEqual({ query: null, lastCursor: null });
+    expect((graphql.mock.calls[0] as unknown[])[1]).toEqual({ query: null, lastCursor: null });
   });
 
   it('remind_get_classes forwards the uuids', async () => {
     const graphql = vi.fn(async () => ({ classes: [{ uuid: 'g1' }] }));
     const h = await createTestHarness((s) => registerClassTools(s, stubClient(graphql)));
     const out = parseToolResult<{ classes: unknown }>(await h.callTool('remind_get_classes', { uuids: ['g1'] }));
-    expect(graphql.mock.calls[0][1]).toEqual({ uuids: ['g1'] });
+    expect((graphql.mock.calls[0] as unknown[])[1]).toEqual({ uuids: ['g1'] });
     expect(out.classes).toEqual([{ uuid: 'g1' }]);
   });
 
@@ -69,21 +72,21 @@ describe('read tools', () => {
     const graphql = vi.fn(async () => ({ navigationList: { items: [], cursor: 'c2' } }));
     const h = await createTestHarness((s) => registerClassTools(s, stubClient(graphql)));
     await h.callTool('remind_list_entities', { query: 'math', cursor: 'c1' });
-    expect(graphql.mock.calls[0][1]).toEqual({ query: 'math', lastCursor: 'c1' });
+    expect((graphql.mock.calls[0] as unknown[])[1]).toEqual({ query: 'math', lastCursor: 'c1' });
   });
 
   it('remind_list_chats coerces every absent filter to null', async () => {
     const graphql = vi.fn(async () => ({ chatStreams: [] }));
     const h = await createTestHarness((s) => registerChatTools(s, stubClient(graphql)));
     await h.callTool('remind_list_chats', {});
-    expect(graphql.mock.calls[0][1]).toEqual({ chatUuids: null, groupId: null, chatQuery: null });
+    expect((graphql.mock.calls[0] as unknown[])[1]).toEqual({ chatUuids: null, groupId: null, chatQuery: null });
   });
 
   it('remind_list_chats forwards every filter when supplied', async () => {
     const graphql = vi.fn(async () => ({ chatStreams: [] }));
     const h = await createTestHarness((s) => registerChatTools(s, stubClient(graphql)));
     await h.callTool('remind_list_chats', { uuids: ['c1'], class_id: 7, query: 'coach' });
-    expect(graphql.mock.calls[0][1]).toEqual({ chatUuids: ['c1'], groupId: 7, chatQuery: 'coach' });
+    expect((graphql.mock.calls[0] as unknown[])[1]).toEqual({ chatUuids: ['c1'], groupId: 7, chatQuery: 'coach' });
   });
 
   it('remind_get_notification_settings returns the screen payload', async () => {
@@ -97,12 +100,12 @@ describe('read tools', () => {
     const graphql = vi.fn(async () => ({ chatStreams: [] }));
     const h = await createTestHarness((s) => registerChatTools(s, stubClient(graphql)));
     await h.callTool('remind_get_messages', { uuids: ['c1'], limit: 5 });
-    expect(graphql.mock.calls[0][1]).toEqual({ chatUuids: ['c1'], limit: 5 });
+    expect((graphql.mock.calls[0] as unknown[])[1]).toEqual({ chatUuids: ['c1'], limit: 5 });
   });
 });
 
 describe('third-party text is fenced as untrusted', () => {
-  const register = (graphql: ReturnType<typeof vi.fn>) => (s: Parameters<typeof registerChatTools>[0]) => {
+  const register = (graphql: Gql) => (s: Parameters<typeof registerChatTools>[0]) => {
     registerChatTools(s, stubClient(graphql));
     registerClassTools(s, stubClient(graphql));
     registerRawTools(s, stubClient(graphql));
@@ -146,7 +149,7 @@ const SENT = { putMessage: { error: null, messages: [{ __typename: 'MessageItem'
 
 /** Phase 1 then phase 2 through a harness that cannot be prompted (the token flow). */
 async function sendViaToken(
-  graphql: ReturnType<typeof vi.fn>,
+  graphql: Gql,
   args: Record<string, unknown> = SEND_ARGS,
 ) {
   const h = await createTestHarness((s) => registerChatTools(s, writeClient(graphql)));
@@ -254,7 +257,7 @@ describe('confirmed writes', () => {
     const res = await sendViaToken(graphql);
     expect(res.isError).toBeFalsy();
     expect(graphql).toHaveBeenCalledTimes(1);
-    expect(graphql.mock.calls[0][1]).toEqual({
+    expect((graphql.mock.calls[0] as unknown[])[1]).toEqual({
       input: { recipients: [{ type: 'chat', uuid: 'c1' }], message: { body: 'hi', urgent: false } },
     });
   });
@@ -354,7 +357,7 @@ describe('confirmed writes', () => {
     );
     // Exactly one mutation, then the verifying re-read.
     expect(graphql).toHaveBeenCalledTimes(2);
-    expect(graphql.mock.calls[0][1]).toEqual({ input: { devicesToDisable: [7] } });
+    expect((graphql.mock.calls[0] as unknown[])[1]).toEqual({ input: { devicesToDisable: [7] } });
     // Only the touched device is reported, and the value is the RE-READ one.
     expect(out.verifiedState).toEqual([{ id: 7, isEnabled: false }]);
   });
