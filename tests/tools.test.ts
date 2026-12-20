@@ -252,6 +252,19 @@ describe('confirmed writes', () => {
     expect(out.preview.warning).toMatch(/cannot be unsent/);
   });
 
+  it('remind_send_message shows the message text as a flat preview field, right after the recipient', async () => {
+    const h = await createTestHarness((s) => registerChatTools(s, writeClient(vi.fn())));
+    const plain = parseToolResult<Phase1>(await h.callTool('remind_send_message', { ...SEND_ARGS, body: 'Practice moved to 5pm' }));
+    expect(plain.preview.message).toBe('Practice moved to 5pm');
+    expect(plain.preview).not.toHaveProperty('urgent');
+    const keys = Object.keys(plain.preview);
+    expect(keys.indexOf('message')).toBe(keys.indexOf('recipient') + 1);
+    expect(keys.indexOf('message')).toBeLessThan(keys.indexOf('warning'));
+
+    const urgent = parseToolResult<Phase1>(await h.callTool('remind_send_message', { ...SEND_ARGS, urgent: true }));
+    expect(urgent.preview.urgent).toBe(true);
+  });
+
   it('remind_send_message phase 2 with the token sends exactly once', async () => {
     const graphql = vi.fn(async () => SENT);
     const res = await sendViaToken(graphql);

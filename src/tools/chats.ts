@@ -162,7 +162,7 @@ export function registerChatTools(server: McpServer, client: RemindClient): void
     {
       description:
         'Send a message to a chat stream or class. Delivers to real people and CANNOT be unsent. ' +
-        'Nothing is sent until confirmed; the preview names the recipient and shows the exact payload. ' +
+        'Nothing is sent until confirmed; the preview names the recipient and shows the message text and the exact payload. ' +
         CONFIRM_FLOW_SENTENCE + ' ' +
         'Check `permissions.canSend` on the target first (remind_list_chats).',
       annotations: toolAnnotations({ title: 'Remind send message', readOnly: false, destructive: true, openWorld: true }),
@@ -192,7 +192,14 @@ export function registerChatTools(server: McpServer, client: RemindClient): void
         target: recipient_uuid,
         revision: recipient,
         payload: { mutation: 'putMessage', input },
-        preview: { recipient, warning: 'This delivers to real recipients and cannot be unsent.' },
+        // Flat, most important first: a client that reads the preview aloud or draws it on a card
+        // shows the top-level fields before `willSend`, which holds the text three levels down.
+        preview: {
+          recipient,
+          message: body,
+          ...(urgent ? { urgent } : {}),
+          warning: 'This delivers to real recipients and cannot be unsent.',
+        },
         confirmToken,
       });
       if (gate) return gate;
