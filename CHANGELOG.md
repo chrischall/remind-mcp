@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.3.2](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.1...remind-mcp-v1.3.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#136](https://github.com/chrischall/remind-mcp/issues/136)) ([b6aee94](https://github.com/chrischall/remind-mcp/commit/b6aee946335e467bac08aa737aafb9982b4d257c))
+* **chats:** show the message text in the send confirmation ([#143](https://github.com/chrischall/remind-mcp/issues/143)) ([1788b11](https://github.com/chrischall/remind-mcp/commit/1788b118fd238f124bc12b020616b1f39e7a4b7b))
+* **deps:** Bump @chrischall/mcp-utils from 3.7.2 to 3.9.0 in the production-dependencies group ([#130](https://github.com/chrischall/remind-mcp/issues/130)) ([320606e](https://github.com/chrischall/remind-mcp/commit/320606e8515cc2e05e45bee5367cdec8be164fac))
+* **deps:** Bump @modelcontextprotocol/server from 2.4.0 to 2.5.0 in the production-dependencies group across 1 directory ([#142](https://github.com/chrischall/remind-mcp/issues/142)) ([933fab8](https://github.com/chrischall/remind-mcp/commit/933fab803cfc358ac124314c8e6842cb7ad2477b))
+* **deps:** bump mcp-utils to 3.13.1 and address 3.13 kit review follow-ups ([#138](https://github.com/chrischall/remind-mcp/issues/138)) ([f808608](https://github.com/chrischall/remind-mcp/commit/f808608f9d8581c279461b79e52bcd3c1009dce9))
+* **deps:** Bump the production-dependencies group with 2 updates ([#128](https://github.com/chrischall/remind-mcp/issues/128)) ([9bd4c94](https://github.com/chrischall/remind-mcp/commit/9bd4c94db7ae66610ee21029928d0b71f1087c6c))
+* **deps:** Bump the production-dependencies group with 2 updates ([#139](https://github.com/chrischall/remind-mcp/issues/139)) ([1130783](https://github.com/chrischall/remind-mcp/commit/11307830e4dfc9fd1413bee0e9377a97c814601f))
+* **deps:** Bump the security group across 1 directory with 2 updates ([#133](https://github.com/chrischall/remind-mcp/issues/133)) ([10e834d](https://github.com/chrischall/remind-mcp/commit/10e834d2c5072ade222c31ca567e7330618df5cb))
+
 ## [1.3.1](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.0...remind-mcp-v1.3.1) (2026-11-04)
 
 
