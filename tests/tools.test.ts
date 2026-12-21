@@ -8,6 +8,9 @@ import { McpToolError, UNTRUSTED_CONTENT_NOTE, UNTRUSTED_DESCRIPTION_SUFFIX } fr
 import { RemindClient } from '../src/client.js';
 import { CHAT_STREAMS, CLASSES, ME_PROBE } from '../src/queries.js';
 
+/** Scripted responses: request pacing has its own suite (pacing.test.ts). */
+const unpaced = { minIntervalMs: 0 };
+
 /** What a stubbed RemindClient.graphql is called with. */
 type Gql = (query: string, variables?: Record<string, unknown>) => unknown;
 
@@ -467,7 +470,7 @@ describe('remind_healthcheck kinds (chrischall/mcp-host#1015)', () => {
   const SESSION = { cookie: 'a=1', csrfToken: 'tok', capturedAt: 'now' };
   type Hc = { ok: boolean; error?: { kind: string; detail?: Record<string, unknown> }; hint: string; account?: unknown };
   const run = async (fetchImpl: (url: string, init: RequestInit) => Promise<Response>, captureSession = vi.fn(async () => SESSION)) => {
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
     const h = await createTestHarness((s) => registerRawTools(s, client));
     return { out: parseToolResult<Hc>(await h.callTool('remind_healthcheck', {})), captureSession };
   };

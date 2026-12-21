@@ -6,6 +6,9 @@ import { EdgeBlockedError, McpToolError, withCallSignal } from '@chrischall/mcp-
 import { RemindClient, SESSION_MAX_AGE_MS, isUnauthorized } from '../src/client.js';
 import type { RemindSession } from '../src/session.js';
 
+/** Scripted responses: request pacing has its own suite (pacing.test.ts). */
+const unpaced = { minIntervalMs: 0 };
+
 const SESSION: RemindSession = { cookie: 'a=1; b=2', csrfToken: 'tok-123', capturedAt: 'now' };
 const capture = () => Promise.resolve(SESSION);
 
@@ -28,7 +31,7 @@ describe('isUnauthorized', () => {
 describe('RemindClient.graphql', () => {
   it('sends the cookie and x-csrf-token headers Remind requires', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ data: { me: { uuid: 'u1' } } }));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await client.graphql('{ me { uuid } }');
 
     // The last call is the caller's query (a `me` probe stamps the account first).
@@ -42,7 +45,7 @@ describe('RemindClient.graphql', () => {
 
   it('returns data on success', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ data: { me: { uuid: 'u1' } } }));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).resolves.toEqual({ me: { uuid: 'u1' } });
   });
 
@@ -57,7 +60,7 @@ describe('RemindClient.graphql', () => {
         : jsonResponse({ data: { me: { uuid: 'u1' } } });
     });
     const captureSession = vi.fn(capture);
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).resolves.toEqual({ me: { uuid: 'u1' } });
     expect(call).toBe(2);
     expect(captureSession).toHaveBeenCalledTimes(2);
@@ -75,7 +78,7 @@ describe('RemindClient.graphql', () => {
         : jsonResponse({ data: { me: { uuid: 'u1' } } });
     });
     const captureSession = vi.fn(capture);
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile });
     await expect(client.graphql('{ scheduledMessages { uuid } }')).rejects.toThrow(/unauthorized/i);
     // The `me` probe proved the session still authenticates: no re-capture, no replay…
     expect(captureSession).toHaveBeenCalledTimes(1);
@@ -93,7 +96,7 @@ describe('RemindClient.graphql', () => {
       return jsonResponse({ data: null, errors: [{ message: 'Unauthorized', path: ['scheduledMessages'] }] });
     });
     const captureSession = vi.fn(capture);
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
     await expect(client.graphql('{ scheduledMessages { uuid } }')).rejects.toThrow(/unauthorized/i);
     expect(captureSession).toHaveBeenCalledTimes(1);
   });
@@ -111,14 +114,14 @@ describe('RemindClient.graphql', () => {
       if (captureSession.mock.calls.length > 1) expired = false;
       return SESSION;
     });
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
     await expect(client.graphql('{ classes { uuid } }')).resolves.toEqual({ classes: [] });
     expect(captureSession).toHaveBeenCalledTimes(2);
   });
 
   it('throws an actionable error when the replay is still unauthorized', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ errors: [{ message: 'Unauthorized' }] }));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/unauthorized/i);
   });
 
@@ -126,13 +129,13 @@ describe('RemindClient.graphql', () => {
     const fetchImpl = vi.fn(async () =>
       jsonResponse({ errors: [{ message: 'Internal service error', path: ['me', 'bogus'] }] }),
     );
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { bogus } }')).rejects.toThrow(/Internal service error/);
   });
 
   it('explains a non-JSON body rather than throwing a parse error', async () => {
     const fetchImpl = vi.fn(async () => new Response('<html>signed out</html>', { status: 200 }));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/non-JSON/);
   });
 
@@ -142,7 +145,7 @@ describe('RemindClient.graphql', () => {
       '<BODY><H1>403 ERROR</H1><H2>The request could not be satisfied.</H2>Request blocked. Generated by cloudfront (CloudFront)</BODY></HTML>';
     const fetchImpl = vi.fn(async () => new Response(page, { status: 403, headers: { 'content-type': 'text/html' } }));
     const captureSession = vi.fn(capture);
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile: null });
     const err = await client.graphql('{ me { uuid } }').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(EdgeBlockedError);
     expect((err as EdgeBlockedError).vendor).toBe('CloudFront');
@@ -153,13 +156,13 @@ describe('RemindClient.graphql', () => {
   it('reports a Cloudflare-mitigated response as EdgeBlockedError, not a signed-out session', async () => {
     const page = '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body><div id="challenge-error-text">Enable JavaScript and cookies to continue</div><script>window._cf_chl_opt={}</script></body></html>';
     const fetchImpl = vi.fn(async () => new Response(page, { status: 403, headers: { 'cf-mitigated': 'challenge' } }));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toBeInstanceOf(EdgeBlockedError);
   });
 
   it('carries the status on a non-2xx with no GraphQL error body', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ data: null }, 503));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toMatchObject({ status: 503 });
   });
 
@@ -168,7 +171,7 @@ describe('RemindClient.graphql', () => {
       cause: Object.assign(new Error('getaddrinfo ENOTFOUND www.remind.com'), { code: 'ENOTFOUND' }),
     });
     const fetchImpl = vi.fn(async () => { throw err; });
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     const thrown = await client.graphql('{ me { uuid } }').catch((e: unknown) => e);
     expect(thrown).toBeInstanceOf(McpToolError);
     expect((thrown as McpToolError).kind).toBe('transport');
@@ -184,7 +187,7 @@ describe('RemindClient.graphql', () => {
     const fetchImpl = vi.fn(async () => {
       throw new TypeError('fetch failed', { cause: new Error('Request was cancelled.', { cause: aborted }) });
     });
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     const thrown = await client.graphql('{ me { uuid } }').catch((e: unknown) => e);
     expect((thrown as McpToolError).hint).toMatch(/egress allow-list/);
     expect((thrown as McpToolError).hint).not.toMatch(/VPN|DNS/);
@@ -193,19 +196,19 @@ describe('RemindClient.graphql', () => {
   it('still names the endpoint and the code for a failure that is not fetch\'s transport TypeError', async () => {
     const err = Object.assign(new Error('fail'), { cause: { code: 'ECONNRESET' } });
     const fetchImpl = vi.fn(async () => { throw err; });
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/Could not reach https:\/\/www\.remind\.com\/graphql \(ECONNRESET\)/);
   });
 
   it('throws when the response carries neither data nor errors', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ data: null }));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/no data/);
   });
 
   it('bounds every GraphQL POST with a timeout signal', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ data: { me: { uuid: 'u1' } } }));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await client.graphql('{ me { uuid } }');
     for (const call of fetchImpl.mock.calls as unknown as [string, RequestInit][]) {
       expect(call[1].signal).toBeInstanceOf(AbortSignal);
@@ -219,7 +222,7 @@ describe('RemindClient.graphql', () => {
       seen = init.signal ?? undefined;
       return jsonResponse({ data: { me: { uuid: 'u1' } } });
     });
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await withCallSignal(controller.signal, () => client.graphql('{ me { uuid } }'));
     expect(seen?.aborted).toBe(false);
     controller.abort();
@@ -228,7 +231,7 @@ describe('RemindClient.graphql', () => {
 
   it('reports a timed-out GraphQL POST as a timeout, not as unreachable', async () => {
     const fetchImpl = vi.fn(async () => { throw new DOMException('timed out', 'TimeoutError'); });
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/did not answer within 30s/);
   });
 
@@ -236,7 +239,7 @@ describe('RemindClient.graphql', () => {
     vi.useFakeTimers();
     try {
       const fetchImpl = vi.fn(async () => new Response(new ReadableStream({ start() { /* never enqueues */ } }), { status: 200 }));
-      const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+      const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
       const call = expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/did not answer within 30s/);
       // Two bounded posts stall in turn: the capture's `me` binding probe, then the query.
       await vi.advanceTimersByTimeAsync(65_000);
@@ -248,7 +251,7 @@ describe('RemindClient.graphql', () => {
 
   it('reports a non-2xx with no GraphQL error body as an HTTP failure', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ data: null }, 502));
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/HTTP 502/);
   });
 });
@@ -266,7 +269,7 @@ describe('bridge bootstrap', () => {
       close,
     }));
     const fetchImpl = vi.fn(async () => jsonOk());
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, transportFactory, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, transportFactory, sessionFile: null });
     await client.graphql('{ me { uuid } }');
 
     const headers = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1]
@@ -294,7 +297,7 @@ describe('bridge bootstrap', () => {
       close,
     }));
     const fetchImpl = vi.fn(async () => jsonOk());
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, transportFactory, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, transportFactory, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).resolves.toEqual({ me: { uuid: 'u1' } });
     expect(close).toHaveBeenCalledTimes(1);
   });
@@ -306,7 +309,7 @@ describe('bridge bootstrap', () => {
       start: async () => {},
       close,
     }));
-    const client = new RemindClient({ fetchImpl: vi.fn() as never, transportFactory, sessionFile: null });
+    const client = new RemindClient({ ...unpaced, fetchImpl: vi.fn() as never, transportFactory, sessionFile: null });
     await expect(client.graphql('{ me { uuid } }')).rejects.toThrow(/bridge down/);
     expect(close).toHaveBeenCalledTimes(1);
   });
@@ -317,7 +320,7 @@ describe('bridge bootstrap', () => {
     const transportFactory = vi.fn();
     const fetchImpl = vi.fn(async () => jsonOk());
     try {
-      const client = new RemindClient({ fetchImpl: fetchImpl as never, transportFactory: transportFactory as never, sessionFile: null });
+      const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, transportFactory: transportFactory as never, sessionFile: null });
       await client.graphql('{ me { uuid } }');
       expect(transportFactory).not.toHaveBeenCalled();
       const headers = (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1]
@@ -338,6 +341,7 @@ describe('injection seam precedence', () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ data: { me: { uuid: 'u1' } } }),
       { status: 200, headers: { 'content-type': 'application/json' } }));
     const client = new RemindClient({
+      ...unpaced,
       fetchImpl: fetchImpl as never,
       captureSession: capture,
       transportFactory: transportFactory as never, sessionFile: null });
@@ -362,13 +366,14 @@ describe('session persistence', () => {
     const captureSession = vi.fn(capture);
     const fetchImpl = vi.fn(async () => jsonOk());
 
-    const first = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile });
+    const first = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile });
     await first.graphql('{ me { uuid } }');
     expect(captureSession).toHaveBeenCalledTimes(1);
 
     // A brand-new client == a restarted child.
     const captureAgain = vi.fn(capture);
     const second = new RemindClient({
+      ...unpaced,
       fetchImpl: fetchImpl as never, captureSession: captureAgain, sessionFile,
     });
     await second.graphql('{ me { uuid } }');
@@ -392,6 +397,7 @@ describe('session persistence', () => {
 
     const captureSession = vi.fn(capture);
     const client = new RemindClient({
+      ...unpaced,
       fetchImpl: vi.fn(async () => jsonOk()) as never, captureSession, sessionFile,
     });
     await client.graphql('{ me { uuid } }');
@@ -411,7 +417,7 @@ describe('default session-file resolution', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'remind-env-')), 'session.json');
     process.env.REMIND_SESSION_FILE = file;
     try {
-      const client = new RemindClient({ fetchImpl: vi.fn(async () => jsonOk()) as never, captureSession: capture });
+      const client = new RemindClient({ ...unpaced, fetchImpl: vi.fn(async () => jsonOk()) as never, captureSession: capture });
       await client.graphql('{ me { uuid } }');
       expect(existsSync(file)).toBe(true);
     } finally {
@@ -429,6 +435,7 @@ describe('default session-file resolution', () => {
     }));
     const captureSession = vi.fn(capture);
     const client = new RemindClient({
+      ...unpaced,
       fetchImpl: vi.fn(async () => jsonOk()) as never, captureSession, sessionFile,
     });
     await client.graphql('{ me { uuid } }');
@@ -457,7 +464,7 @@ describe('account binding and expiry of the cached session', () => {
     // The cached jar now answers as u2 — it no longer belongs to the account it was bound to.
     const fetchImpl = fetchByCookie({ [SESSION.cookie]: 'u2', [OTHER.cookie]: 'u9' });
     const captureSession = vi.fn(async () => OTHER);
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile });
     await expect(client.graphql('{ classes { uuid } }')).resolves.toEqual({ classes: [] });
     expect(captureSession).toHaveBeenCalledTimes(1);
     const last = fetchImpl.mock.calls.at(-1) as unknown as [string, RequestInit];
@@ -471,7 +478,7 @@ describe('account binding and expiry of the cached session', () => {
     await writeRecord(sessionFile, { ...SESSION, accountUuid: 'u1' }, Date.now());
     const fetchImpl = fetchByCookie({ [SESSION.cookie]: 'u1' });
     const captureSession = vi.fn(capture);
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile });
     await client.graphql('{ classes { uuid } }');
     await client.graphql('{ classes { uuid } }');
     expect(captureSession).not.toHaveBeenCalled();
@@ -492,7 +499,7 @@ describe('account binding and expiry of the cached session', () => {
       return healthy(url, init);
     });
     const captureSession = vi.fn(capture);
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile });
 
     // The blip is reported as a verification failure — neither the caller's
     // query nor a browser re-capture is attempted, and the cache is untouched.
@@ -515,7 +522,7 @@ describe('account binding and expiry of the cached session', () => {
     await writeRecord(sessionFile, { ...SESSION, accountUuid: 'u1' }, Date.now() - SESSION_MAX_AGE_MS - 60_000);
     const fetchImpl = fetchByCookie({ [SESSION.cookie]: 'u1' });
     const captureSession = vi.fn(capture);
-    const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession, sessionFile });
+    const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession, sessionFile });
     await client.graphql('{ classes { uuid } }');
     expect(captureSession).toHaveBeenCalledTimes(1);
   });
@@ -525,7 +532,7 @@ describe('account binding and expiry of the cached session', () => {
     process.env.REMIND_CSRF_TOKEN = 'envtok';
     try {
       const fetchImpl = fetchByCookie({ 'env=1': 'u1' });
-      const client = new RemindClient({ fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
+      const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl as never, captureSession: capture, sessionFile: null });
       await client.graphql('{ classes { uuid } }');
       expect(fetchImpl).toHaveBeenCalledTimes(1);
     } finally {
@@ -558,7 +565,7 @@ describe('an expired operator-supplied env session', () => {
   it('falls back to the browser capture instead of replaying the same stale pair', async () => {
     await withEnv(async () => {
       const captureSession = vi.fn(capture);
-      const client = new RemindClient({ fetchImpl: fetchImpl() as never, captureSession, sessionFile: null });
+      const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl() as never, captureSession, sessionFile: null });
       await expect(client.graphql('{ me { uuid } }')).resolves.toEqual({ me: { uuid: 'u1' } });
       expect(captureSession).toHaveBeenCalledTimes(1);
     });
@@ -567,7 +574,7 @@ describe('an expired operator-supplied env session', () => {
   it('tells the operator to refresh the env vars when the capture cannot stand in', async () => {
     await withEnv(async () => {
       const captureSession = vi.fn(async () => { throw new Error('bridge not available'); });
-      const client = new RemindClient({ fetchImpl: fetchImpl() as never, captureSession, sessionFile: null });
+      const client = new RemindClient({ ...unpaced, fetchImpl: fetchImpl() as never, captureSession, sessionFile: null });
       const err = await client.graphql('{ me { uuid } }').catch((e: unknown) => e);
       expect(err).toBeInstanceOf(Error);
       expect((err as Error).message).toMatch(/REMIND_COOKIE/);

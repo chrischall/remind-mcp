@@ -1,19 +1,24 @@
 import {
   EdgeBlockedError,
   McpToolError,
+  RateLimitError,
+  createThrottle,
   describeTransportFailure,
   detectEdgeBlock,
   fetchBounded,
   isTimeoutError,
   messageOf,
+  parseRetryAfterMs,
   transportCauseCode,
   truncateErrorMessage,
+  type Throttle,
 } from '@chrischall/mcp-utils';
 import {
   CookieSessionManager,
   createFileStatePersistence,
   resolveStateFile,
 } from '@chrischall/mcp-utils/session';
+import { isReadOnlyGraphqlDocument } from '@chrischall/mcp-utils/graphql';
 import { ME_PROBE } from './queries.js';
 import {
   REMIND_ORIGIN,
@@ -108,6 +113,19 @@ export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
  */
 export const GRAPHQL_TIMEOUT_MS = 30_000;
 
+/** Minimum spacing between the starts of two requests to Remind. */
+export const MIN_REQUEST_INTERVAL_MS = 250;
+/** How many times a rate-limited (429) GraphQL read is sent again. Mutations never are. */
+export const MAX_RATE_LIMIT_RETRIES = 2;
+/** The wait before a retry when a 429 names none. */
+export const DEFAULT_RATE_LIMIT_WAIT_MS = 2_000;
+/**
+ * The longest single wait a 429 may ask for and still be retried. Two of these
+ * keep a rate-limited call inside about 25 s; a longer Retry-After is reported
+ * at once rather than slept through.
+ */
+export const MAX_RATE_LIMIT_WAIT_MS = 10_000;
+
 /** One GraphQL round-trip plus the verdict on whether it proved the session dead. */
 interface Attempt {
   res: GraphQLResponse;
@@ -142,10 +160,18 @@ export interface RemindClientOpts {
    * (tests, and anyone who would rather re-capture each time).
    */
   sessionFile?: string | null;
+  /** Minimum spacing between request starts (default {@link MIN_REQUEST_INTERVAL_MS}). */
+  minIntervalMs?: number;
+  /** Injectable wait used between rate-limit retries (tests). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export class RemindClient {
+  /** Every request — probes included — goes through one throttle, so
+   *  concurrent tool calls start at least `minIntervalMs` apart. */
   private readonly fetchImpl: Fetch;
+  private readonly throttle: Throttle;
+  private readonly sleep: (ms: number) => Promise<void>;
   private readonly sessions: CookieSessionManager<RemindSession, Attempt>;
   private readonly transportFactory: NonNullable<RemindClientOpts['transportFactory']>;
   /** Sessions already shown (this process) to authenticate as their bound account. */
@@ -163,7 +189,10 @@ export class RemindClient {
     this.transportFactory = opts.transportFactory ?? (() => createRemindTransport());
     // A bare `fetch` reference called as `this.fetchImpl(...)` binds the wrong
     // receiver and throws "Illegal invocation" on older undici. Wrap it.
-    this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
+    const inner: Fetch = opts.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.throttle = createThrottle({ minIntervalMs: opts.minIntervalMs ?? MIN_REQUEST_INTERVAL_MS });
+    this.fetchImpl = (input, init) => this.throttle(() => inner(input, init));
+    this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     const capture = opts.captureSession ?? (() => this.bootstrapViaBridge());
     this.sessions = new CookieSessionManager<RemindSession, Attempt>({
       // A captured session is stamped with the account it authenticates as, so
@@ -328,11 +357,38 @@ export class RemindClient {
     return { res, expired: isUnauthorized(probe) || !probe.data?.me?.uuid };
   }
 
+  /**
+   * {@link postOnce}. A READ (a document with no mutation) Remind answers 429
+   * is sent again — at most {@link MAX_RATE_LIMIT_RETRIES} times, after the
+   * Retry-After it names. A mutation is never re-sent: its 429 throws
+   * RateLimitError at once. Only 429: every other status, and every GraphQL
+   * `Unauthorized`, is the session manager's to judge.
+   */
   private async post<T>(
     session: RemindSession,
     query: string,
     variables: Record<string, unknown>,
   ): Promise<GraphQLResponse<T>> {
+    const retries = isReadOnlyGraphqlDocument(query) ? MAX_RATE_LIMIT_RETRIES : 0;
+    for (let attempt = 0; ; attempt += 1) {
+      const result = await this.postOnce<T>(session, query, variables);
+      if (!('retryAfter' in result)) return result.parsed;
+      const header = result.retryAfter;
+      const seconds = header === null ? NaN : Number(header.trim());
+      const asked = Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+      if (attempt >= retries || (asked !== undefined && asked * 1000 > MAX_RATE_LIMIT_WAIT_MS)) {
+        throw new RateLimitError('Remind', asked);
+      }
+      await this.sleep(parseRetryAfterMs(header, { defaultMs: DEFAULT_RATE_LIMIT_WAIT_MS, capMs: MAX_RATE_LIMIT_WAIT_MS }));
+    }
+  }
+
+  /** One GraphQL POST: the parsed answer, or the Retry-After of a 429. */
+  private async postOnce<T>(
+    session: RemindSession,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<{ parsed: GraphQLResponse<T> } | { retryAfter: string | null }> {
     let response: { status: number; ok: boolean; headers: Headers; body: string };
     try {
       // fetchBounded keeps the timer armed through the body read (a body that
@@ -371,6 +427,7 @@ export class RemindClient {
         { cause: err, hint: 'Check network access and that remind.com egress is allowed.' },
       );
     }
+    if (response.status === 429) return { retryAfter: response.headers.get('retry-after') };
     const text = response.body;
     // A CDN/WAF refusal page is not Remind's answer: the session was never
     // judged, so it must not read as "signed out" (which sends someone to
@@ -393,6 +450,6 @@ export class RemindClient {
     if (!response.ok && !parsed.errors) {
       throw new RemindHttpError(response.status);
     }
-    return parsed;
+    return { parsed };
   }
 }
