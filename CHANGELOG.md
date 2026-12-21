@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.3](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.2...remind-mcp-v1.3.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* **client:** pace requests and back off when the service is rate limiting ([#144](https://github.com/chrischall/remind-mcp/issues/144)) ([e309539](https://github.com/chrischall/remind-mcp/commit/e309539707c4a5a23478e4da842b84bea5a6d1f7))
+
 ## [1.3.2](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.1...remind-mcp-v1.3.2) (2026-12-20)
 
 
