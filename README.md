@@ -36,9 +36,10 @@ extension and a signed-in tab), or supply them yourself:
 | `REMIND_WS_PORT` | no | fetchproxy bridge concentrator port. Unset, the bridge uses `FETCHPROXY_WS_PORT`, else `37149`. |
 | `REMIND_SESSION_FILE` | no | Where the captured session is cached. Defaults to `$MCP_DATA_DIR`/`$HOME` under `.remind-mcp`. |
 
-Install ContextMint Bridge from the Chrome Web Store or, for Safari, the App Store. The fallback is
-its [releases page](https://github.com/nullnet-app/contextmint-bridge/releases): in Chrome, unzip the
-Chrome build and load it unpacked (`chrome://extensions` → Developer mode → **Load unpacked**).
+Install ContextMint Bridge. Its Chrome Web Store and App Store listings aren't public yet, so until
+they are, use its [releases page](https://github.com/nullnet-app/contextmint-bridge/releases): in Chrome, unzip the
+Chrome build and load it unpacked (`chrome://extensions` → Developer mode → **Load unpacked**);
+for Safari, follow the bridge repo's README.
 The first connection shows an 8-digit pair code (`XXXX-XXXX`) to approve in the extension popup.
 
 ContextMint Bridge is the fetchproxy browser extension under its new name, from the same
