@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.4](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.3...remind-mcp-v1.3.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#149](https://github.com/chrischall/remind-mcp/issues/149)) ([d657f62](https://github.com/chrischall/remind-mcp/commit/d657f628965685176879b4d88d1f5b02fd072487))
+* **deps:** bump the MCP SDK to 2.6.0 ([#150](https://github.com/chrischall/remind-mcp/issues/150)) ([7f7c72d](https://github.com/chrischall/remind-mcp/commit/7f7c72df9fb498a4d1ed8559c2b68dcba02982f5))
+
+
+### Documentation
+
+* **readme:** say the ContextMint Bridge store listings aren't public yet ([#147](https://github.com/chrischall/remind-mcp/issues/147)) ([440d628](https://github.com/chrischall/remind-mcp/commit/440d628272e33616e72bd85418950e475cd7e656))
+
 ## [1.3.3](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.2...remind-mcp-v1.3.3) (2026-12-21)
 
 
