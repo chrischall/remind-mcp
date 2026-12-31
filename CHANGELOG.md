@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.5](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.4...remind-mcp-v1.3.5) (2026-12-31)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.2 and fetchproxy to 3.10.1 ([#154](https://github.com/chrischall/remind-mcp/issues/154)) ([6316671](https://github.com/chrischall/remind-mcp/commit/6316671e97736dc0e231740fc02b8719f996301d))
+* **deps:** Bump @fetchproxy/server from 3.9.0 to 3.10.0 in the production-dependencies group ([#152](https://github.com/chrischall/remind-mcp/issues/152)) ([0237400](https://github.com/chrischall/remind-mcp/commit/0237400fd9b5c85c592fa4c0fbf69591b33e1d15))
+
 ## [1.3.4](https://github.com/chrischall/remind-mcp/compare/remind-mcp-v1.3.3...remind-mcp-v1.3.4) (2026-12-23)
 
 
